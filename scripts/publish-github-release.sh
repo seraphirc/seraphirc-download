@@ -9,10 +9,11 @@
 # Usage: scripts/publish-github-release.sh <version>
 #   e.g. scripts/publish-github-release.sh 4.0.7-alpha
 #
-# Reads artifacts from <repo>/{debian,fedora,windows,macos}/<version>/ — stage
-# them first: Linux/Windows via the source repo's scripts/package-*.sh; macOS
+# Reads artifacts from <repo>/{debian,fedora,flatpak,macos}/<version>/ (the
+# flatpak folder holds both the WebKitGTK and the -chromium Flatpak). Stage
+# them first: Linux via the source repo's scripts/package-*.sh; macOS
 # via the source repo's macos.yml workflow (signed + notarized .dmg artifact).
-# Idempotent: re-running replaces the assets on the existing release.
+# Idempotent: re-running replaces the assets and notes on the existing release.
 #
 # NOTE: alpha versions are NOT marked --prerelease on purpose. GitHub's
 # /releases/latest only resolves non-prerelease releases and 404s if every
@@ -100,21 +101,42 @@ fi
 echo "Publishing ${TAG} to ${RELEASE_REPO} (${#assets[@]} assets):"
 printf '  %s\n' "${assets[@]}"
 
-if gh release view "$TAG" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
-  echo "Release ${TAG} exists; replacing assets..."
-  gh release upload "$TAG" "${assets[@]}" --repo "$RELEASE_REPO" --clobber
-else
-  notes="SeraphIRC Desktop ${VERSION}.
+# Release notes. The Linux packages say which engine draws the app: the .deb,
+# .rpm and plain Flatpak are WebKitGTK; the -chromium Flatpak (staged beside
+# the plain one in flatpak/<version>/) is Chromium. Its row and note appear
+# only when it was staged for this version.
+CHROMIUM_FLATPAK="SeraphIRC-${VERSION}-chromium.flatpak"
+has_chromium=0
+[[ -f "${ROOT_DIR}/flatpak/${VERSION}/${CHROMIUM_FLATPAK}" ]] && has_chromium=1
+
+notes="SeraphIRC Desktop ${VERSION}.
 
 | Platform | File |
 |---|---|
-| Debian/Ubuntu | \`seraphirc_${VERSION}_amd64.deb\` |
-| Fedora | \`seraphirc-${VERSION}.x86_64.rpm\` |
-| Any Linux (Flatpak) | \`SeraphIRC-${VERSION}.flatpak\` — install with \`flatpak install SeraphIRC-${VERSION}.flatpak\` |
+| Debian/Ubuntu (WebKitGTK) | \`seraphirc_${VERSION}_amd64.deb\` |
+| Fedora (WebKitGTK) | \`seraphirc-${VERSION}.x86_64.rpm\` |
+| Any Linux, Flatpak (WebKitGTK) | \`SeraphIRC-${VERSION}.flatpak\` |"
+if [[ "$has_chromium" == 1 ]]; then
+  notes+="
+| Any Linux, Flatpak (Chromium) | \`${CHROMIUM_FLATPAK}\` |"
+fi
+notes+="
 | Windows | Microsoft Store |
 | macOS (universal) | \`SeraphIRC-${VERSION}-macos-universal.dmg\` |
+"
+if [[ "$has_chromium" == 1 ]]; then
+  notes+="
+The Chromium Flatpak is the same app, drawn by Chromium instead of WebKitGTK. It stays smoother with many windows open, and it is a bigger download. It installs next to the WebKitGTK Flatpak and keeps its own settings.
+"
+fi
+notes+="
+Every file has a \`.sha256sum.txt\` file to check it with \`sha256sum -c\`."
 
-Every file has a \`.sha256sum.txt\` companion — verify with \`sha256sum -c\`."
+if gh release view "$TAG" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
+  echo "Release ${TAG} exists; replacing assets and notes..."
+  gh release upload "$TAG" "${assets[@]}" --repo "$RELEASE_REPO" --clobber
+  gh release edit "$TAG" --repo "$RELEASE_REPO" --notes "$notes"
+else
   ensure_stub
   gh release create "$TAG" "${assets[@]}" \
     --repo "$RELEASE_REPO" \
