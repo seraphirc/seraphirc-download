@@ -9,8 +9,7 @@
 # Usage: scripts/publish-github-release.sh <version>
 #   e.g. scripts/publish-github-release.sh 4.0.7-alpha
 #
-# Reads artifacts from <repo>/{debian,fedora,flatpak,macos}/<version>/ (the
-# flatpak folder holds both the WebKitGTK and the -chromium Flatpak). Stage
+# Reads artifacts from <repo>/{debian,fedora,flatpak,macos}/<version>/. Stage
 # them first: Linux via the source repo's scripts/package-*.sh; macOS
 # via the source repo's macos.yml workflow (signed + notarized .dmg artifact).
 # Idempotent: re-running replaces the assets and notes on the existing release.
@@ -101,32 +100,45 @@ fi
 echo "Publishing ${TAG} to ${RELEASE_REPO} (${#assets[@]} assets):"
 printf '  %s\n' "${assets[@]}"
 
-# Release notes. The Linux packages say which engine draws the app: the .deb,
-# .rpm and plain Flatpak are WebKitGTK; the -chromium Flatpak (staged beside
-# the plain one in flatpak/<version>/) is Chromium. Its row and note appear
-# only when it was staged for this version.
-CHROMIUM_FLATPAK="SeraphIRC-${VERSION}-chromium.flatpak"
-has_chromium=0
-[[ -f "${ROOT_DIR}/flatpak/${VERSION}/${CHROMIUM_FLATPAK}" ]] && has_chromium=1
-
-notes="SeraphIRC Desktop ${VERSION}.
+# Release notes. Every Linux package is the Chromium build since 6.0.37, so
+# the table does not name an engine. Releases 6.0.32 to 6.0.36 shipped a
+# WebKitGTK deb, rpm and Flatpak with a second, -chromium Flatpak beside
+# them. Their notes said which was which, and still do if one is republished.
+OLD_CHROMIUM_FLATPAK="SeraphIRC-${VERSION}-chromium.flatpak"
+if [[ -f "${ROOT_DIR}/flatpak/${VERSION}/${OLD_CHROMIUM_FLATPAK}" ]]; then
+  notes="SeraphIRC Desktop ${VERSION}.
 
 | Platform | File |
 |---|---|
 | Debian/Ubuntu (WebKitGTK) | \`seraphirc_${VERSION}_amd64.deb\` |
 | Fedora (WebKitGTK) | \`seraphirc-${VERSION}.x86_64.rpm\` |
-| Any Linux, Flatpak (WebKitGTK) | \`SeraphIRC-${VERSION}.flatpak\` |"
-if [[ "$has_chromium" == 1 ]]; then
-  notes+="
-| Any Linux, Flatpak (Chromium) | \`${CHROMIUM_FLATPAK}\` |"
-fi
-notes+="
+| Any Linux, Flatpak (WebKitGTK) | \`SeraphIRC-${VERSION}.flatpak\` |
+| Any Linux, Flatpak (Chromium) | \`${OLD_CHROMIUM_FLATPAK}\` |
+| Windows | Microsoft Store |
+| macOS (universal) | \`SeraphIRC-${VERSION}-macos-universal.dmg\` |
+
+The Chromium Flatpak is the same app, drawn by Chromium instead of WebKitGTK. It stays smoother with many windows open, and it is a bigger download. It installs next to the WebKitGTK Flatpak and keeps its own settings.
+"
+else
+  notes="SeraphIRC Desktop ${VERSION}.
+
+| Platform | File |
+|---|---|
+| Debian/Ubuntu | \`seraphirc_${VERSION}_amd64.deb\` |
+| Fedora | \`seraphirc-${VERSION}.x86_64.rpm\` |
+| Any Linux, Flatpak | \`SeraphIRC-${VERSION}.flatpak\` |
 | Windows | Microsoft Store |
 | macOS (universal) | \`SeraphIRC-${VERSION}-macos-universal.dmg\` |
 "
-if [[ "$has_chromium" == 1 ]]; then
+fi
+# The first release where the deb and the rpm moved to Chromium.
+if [[ "$VERSION" == "6.0.37" ]]; then
   notes+="
-The Chromium Flatpak is the same app, drawn by Chromium instead of WebKitGTK. It stays smoother with many windows open, and it is a bigger download. It installs next to the WebKitGTK Flatpak and keeps its own settings.
+On Linux, the deb, rpm and Flatpak now all run on Chromium. Upgrading keeps your networks, chat history and saved passwords. Your look and layout settings start fresh. To keep them, export in Settings > Application > Import/Export Config before you upgrade, then import after.
+
+Using scripts? Back up your scripts folder before you upgrade, just to be safe. It is \`~/.config/seraphirc/scripts\`, or \`~/.var/app/chat.seraphirc.SeraphIRC/config/seraphirc/scripts\` for the Flatpak.
+
+Used the separate Chromium Flatpak from 6.0.32 to 6.0.36? Close it, install this one and start it once. Your networks and settings move over. Then remove the old app with \`flatpak uninstall chat.seraphirc.SeraphIRC.Chromium\`.
 "
 fi
 notes+="

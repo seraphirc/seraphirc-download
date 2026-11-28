@@ -2,9 +2,9 @@
 
 ## Supported Versions
 
-| Version       | Supported          |
-| --------------| ------------------ |
-| 5.0.x-alpha   | ✅                 |
+| Version       | Supported         
+| --------------| ------------------
+| 6.0.x         | ✅                
 
 
 ## Reporting a Vulnerability
